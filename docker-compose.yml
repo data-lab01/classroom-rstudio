@@ -1,0 +1,50 @@
+# Classroom RStudio -- packaged by Robert Bakyayita
+# You should NOT need to edit this file. Put your settings in .env
+services:
+  rstudio:
+    image: wamarobert/classroom-rstudio:1.0.0
+    container_name: rstudio
+    restart: unless-stopped
+    environment:
+      INSTITUTION_NAME: "${INSTITUTION_NAME:?Set INSTITUTION_NAME in .env}"
+      TZ: ${TIME_ZONE:-Africa/Kampala}
+    volumes:
+      - rstudio-home:/home                         # everyone's files
+      - rstudio-accounts:/var/lib/classroom        # user accounts (survive restarts)
+      - rstudio-course:/srv/course-materials       # shared course materials (lecturers edit)
+    deploy:
+      resources:
+        limits:
+          memory: ${RSTUDIO_MEMORY_LIMIT:-12g}     # total for all users together
+    networks:
+      - rstudio-network
+
+  caddy:
+    image: caddy:2
+    container_name: rstudio-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RSTUDIO_HOST: ${RSTUDIO_HOST:?Set RSTUDIO_HOST in .env}
+      LAN_IP: ${LAN_IP:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - rstudio-network
+    depends_on:
+      - rstudio
+
+volumes:
+  rstudio-home:
+  rstudio-accounts:
+  rstudio-course:
+  caddy-data:
+  caddy-config:
+
+networks:
+  rstudio-network:
+    name: rstudio-network

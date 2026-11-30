@@ -1,0 +1,136 @@
+#!/bin/bash
+# =====================================================================
+#  Classroom RStudio -- user accounts (run as root inside the container)
+#  Packaged by Robert Bakyayita · MIT License
+#
+#  classroom-users add [--lecturer]   < list   one "studentID" or "studentID, Full Name" per line
+#                                              -> CSV: id,name,username,password,role
+#  classroom-users reset-password <user>      -> new random password
+#  classroom-users remove <user> [--delete-files]
+#  classroom-users list
+#  classroom-users restore                    (used at start-up: recreate accounts from the database)
+#  classroom-users sync                       (save password changes made with `passwd`)
+#
+#  Accounts are kept in /var/lib/classroom/users.tsv so they survive container restarts.
+# =====================================================================
+set -euo pipefail
+DB=/var/lib/classroom/users.tsv          # username  uid  role  full-name  password-hash
+COURSE=/srv/course-materials
+mkdir -p "$(dirname "$DB")"; touch "$DB"; chmod 600 "$DB"
+
+err() { echo "classroom-users: $*" >&2; }
+csv() { local v=${1//\"/\"\"}; printf '"%s"' "$v"; }
+randpw() { tr -dc 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789' < /dev/urandom 2>/dev/null | head -c 10 || true; }
+next_uid() { awk -F'\t' 'BEGIN{m=1999} $2>m{m=$2} END{print m+1}' "$DB"; }
+in_db() { awk -F'\t' -v u="$1" '$1==u{f=1} END{exit !f}' "$DB"; }
+
+ensure_groups() {
+  getent group classroom >/dev/null || groupadd --system classroom
+  getent group lecturers >/dev/null || groupadd --system lecturers
+  mkdir -p "$COURSE"; chown root:lecturers "$COURSE"; chmod 2775 "$COURSE"
+}
+
+create_account() {  # user uid role name hash home_exists
+  local user=$1 uid=$2 role=$3 name=$4 hash=$5
+  if ! id "$user" >/dev/null 2>&1; then
+    getent group "$user" >/dev/null || groupadd -g "$uid" "$user" 2>/dev/null || groupadd "$user"
+    useradd -M -d "/home/$user" -u "$uid" -g "$user" -s /bin/bash -c "$name" "$user"
+  fi
+  usermod -a -G classroom "$user"
+  [ "$role" = lecturer ] && usermod -a -G lecturers "$user"
+  echo "$user:$hash" | chpasswd -e
+  if [ ! -d "/home/$user" ]; then mkdir -p "/home/$user"; cp -rT /etc/skel "/home/$user"; fi
+  chown -R "$user:$user" "/home/$user" 2>/dev/null || true
+  chmod 700 "/home/$user"
+  [ -e "/home/$user/course-materials" ] || ln -s "$COURSE" "/home/$user/course-materials"
+}
+
+cmd_add() {
+  local role=student; [ "${1:-}" = --lecturer ] && role=lecturer
+  ensure_groups
+  echo "id,name,username,password,role"
+  local created=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=$(echo "$line" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    [ -z "$line" ] && continue; [ "${line#\#}" != "$line" ] && continue
+    local id=${line%%,*} name=""; [ "$id" != "$line" ] && name=$(echo "${line#*,}" | sed 's/^[[:space:]]*//')
+    id=$(echo "$id" | sed 's/[[:space:]]//g')
+    local user; user=$(echo "$id" | tr 'A-Z' 'a-z')
+    if ! [[ "$user" =~ ^[a-z0-9][a-z0-9._-]{1,30}$ ]]; then
+      echo "$(csv "$id"),$(csv "$name"),\"\",\"\",\"invalid id (use letters, digits, . _ -)\""; continue; fi
+    if in_db "$user" || id "$user" >/dev/null 2>&1; then
+      echo "$(csv "$id"),$(csv "$name"),$(csv "$user"),\"\",\"already exists\""; continue; fi
+    local uid pw hash; uid=$(next_uid); pw=$(randpw); hash=$(openssl passwd -6 "$pw")
+    printf '%s\t%s\t%s\t%s\t%s\n' "$user" "$uid" "$role" "${name//$'\t'/ }" "$hash" >> "$DB"
+    create_account "$user" "$uid" "$role" "$name" "$hash"
+    echo "$(csv "$id"),$(csv "$name"),$(csv "$user"),$(csv "$pw"),$(csv "$role")"
+    created=$((created + 1))
+  done
+  err "$created account(s) created."
+}
+
+cmd_reset() {
+  local user=${1:-}; in_db "$user" || { err "no such classroom user: $user"; exit 1; }
+  local pw hash; pw=$(randpw); hash=$(openssl passwd -6 "$pw")
+  echo "$user:$hash" | chpasswd -e
+  awk -F'\t' -v OFS='\t' -v u="$user" -v h="$hash" '$1==u{$5=h} {print}' "$DB" > "$DB.tmp" && mv "$DB.tmp" "$DB"; chmod 600 "$DB"
+  echo "$user,$pw"
+}
+
+cmd_remove() {
+  local user=${1:-} del=${2:-}; in_db "$user" || { err "no such classroom user: $user"; exit 1; }
+  pkill -u "$user" 2>/dev/null || true
+  userdel "$user" 2>/dev/null || true
+  [ "$del" = --delete-files ] && rm -rf "/home/${user:?}"
+  awk -F'\t' -v u="$user" '$1!=u' "$DB" > "$DB.tmp" && mv "$DB.tmp" "$DB"; chmod 600 "$DB"
+  err "removed $user$( [ "$del" = --delete-files ] && echo ' and their files' || echo ' (files kept in /home)')"
+}
+
+cmd_list() {
+  echo "username,role,name"
+  awk -F'\t' '{printf "%s,%s,\"%s\"\n", $1, $3, $4}' "$DB"
+}
+
+cmd_restore() {
+  ensure_groups
+  # Remove sign-in rights from any classroom account that is no longer in the database
+  # (e.g. after restoring an older backup), so it can never sign in again.
+  local member
+  for member in $(getent group classroom | cut -d: -f4 | tr ',' ' '); do
+    if ! in_db "$member"; then
+      pkill -u "$member" 2>/dev/null || true
+      userdel "$member" 2>/dev/null || gpasswd -d "$member" classroom >/dev/null 2>&1 || true
+      err "removed stale account $member (not in the account database)"
+    fi
+  done
+  local n=0
+  while IFS=$'\t' read -r user uid role name hash; do
+    [ -n "$user" ] || continue
+    create_account "$user" "$uid" "$role" "$name" "$hash"; n=$((n + 1))
+  done < "$DB"
+  err "restored $n account(s)."
+}
+
+cmd_sync() {  # keep password changes made inside the container (e.g. with `passwd`)
+  local changed=0
+  while IFS=$'\t' read -r user uid role name hash; do
+    [ -n "$user" ] || continue
+    local cur; cur=$(getent shadow "$user" | cut -d: -f2 || true)
+    if [ -n "$cur" ] && [ "$cur" != "$hash" ]; then
+      awk -F'\t' -v OFS='\t' -v u="$user" -v h="$cur" '$1==u{$5=h} {print}' "$DB" > "$DB.tmp" && mv "$DB.tmp" "$DB"
+      changed=$((changed + 1))
+    fi
+  done < "$DB"
+  chmod 600 "$DB"
+  [ "$changed" = 0 ] || err "saved $changed password change(s)."
+}
+
+case "${1:-}" in
+  add) shift; cmd_add "$@" ;;
+  reset-password) cmd_reset "${2:-}" ;;
+  remove) cmd_remove "${2:-}" "${3:-}" ;;
+  list) cmd_list ;;
+  restore) cmd_restore ;;
+  sync) cmd_sync ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
+esac

@@ -1,0 +1,36 @@
+# R packages added on top of rocker/geospatial (which already includes the tidyverse,
+# rmarkdown, quarto, sf, terra, tmap, leaflet, shiny, survival, haven, readxl, ...).
+# One package per line. Edit and rebuild to customise.
+
+# --- Statistics & health research ---
+lme4
+lmerTest
+emmeans
+car
+survey
+srvyr
+epiR
+epitools
+lavaan
+psych
+metafor
+meta
+gtsummary
+flextable
+kableExtra
+janitor
+labelled
+broom.mixed
+writexl
+naniar
+# --- Machine learning ---
+tidymodels
+randomForest
+xgboost
+caret
+ranger
+glmnet
+# --- Interactive ---
+plotly
+DT
+shinydashboard

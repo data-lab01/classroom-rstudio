@@ -1,0 +1,13 @@
+#!/bin/bash
+# Classroom RStudio -- start-up (s6 cont-init). Packaged by Robert Bakyayita.
+# 1. Lock the image's default "rstudio" account (no default credentials).
+passwd -l rstudio >/dev/null 2>&1 || true
+usermod -s /usr/sbin/nologin rstudio >/dev/null 2>&1 || true
+# 2. Never allow password-less mode, whatever environment variables are set.
+rm -f /etc/rstudio/disable_auth_rserver.conf
+# 3. Recreate classroom accounts from the database on the data volume.
+/usr/local/bin/classroom-users restore
+# 4. Branding on the sign-in page.
+NAME=$(printf '%s' "${INSTITUTION_NAME:-Classroom}" | sed 's/&/\&amp;/g;s/</\&lt;/g;s/>/\&gt;/g')
+sed "s|__INSTITUTION__|$NAME|g" /opt/classroom/login.html.template > /etc/rstudio/login.html
+echo "[classroom-setup] Ready: $(wc -l < /var/lib/classroom/users.tsv | tr -d ' ') account(s); sign-in limited to classroom accounts."
