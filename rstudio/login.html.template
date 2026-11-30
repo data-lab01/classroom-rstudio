@@ -1,6 +1,72 @@
-<div style="text-align:center; margin: 12px 0 18px; font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;">
-  <div style="font-size: 20px; font-weight: 600;">__INSTITUTION__</div>
-  <div style="font-size: 14px; color: #555; margin-top: 4px;">RStudio for teaching and research</div>
-  <div style="font-size: 12px; color: #777; margin-top: 10px;">Sign in with the username and password from your lecturer or IT office.<br>
-  Classroom RStudio packaged by Robert Bakyayita</div>
+<style>
+  :root { --cr-navy:#0b2545; --cr-blue:#13315c; --cr-accent:#2b7bbd; --cr-text:#1f2933; --cr-muted:#5f6b7a; }
+  html, body { height:100%; }
+  body { margin:0; background:#f4f6fa !important; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif !important; color:var(--cr-text); }
+  /* Right side: sign-in card */
+  body { padding-left:46%; box-sizing:border-box; }
+  /* The page keeps the same light design in light AND dark mode, so everything stays readable */
+  html, body { color-scheme: light; }
+  #banner { display:none !important; }
+  #border, #border p, #border span, #border label, #border h1 { color:var(--cr-text) !important; }
+  #username, #password { color:#1f2933 !important; -webkit-text-fill-color:#1f2933 !important; caret-color:#0b2545; }
+  #username:-webkit-autofill, #password:-webkit-autofill {
+    -webkit-box-shadow:0 0 0 1000px #fff inset !important; -webkit-text-fill-color:#1f2933 !important; }
+  #errorpanel, #errortext { color:#9b1c1c !important; background:#fdecec !important; border-color:#f5c2c2 !important; }
+  .cr-powered { text-align:center; font-size:12px; color:#7b8794 !important; margin-top:18px; }
+  main { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; box-sizing:border-box; padding:24px 24px 48px !important; }
+  #border { background:#fff !important; border:1px solid #e3e8ef !important; border-radius:14px !important;
+            box-shadow:0 10px 30px rgba(11,37,69,.08) !important; padding:34px 36px 26px !important; width:360px; max-width:90vw; box-sizing:border-box; }
+  #caption_header, .caption { font-size:22px !important; font-weight:650 !important; color:var(--cr-navy) !important; margin:0 0 22px !important; }
+  #controls label { font-size:13px !important; font-weight:600 !important; color:var(--cr-muted) !important; }
+  #username, #password { width:100% !important; box-sizing:border-box; font-size:15px !important; padding:11px 12px !important; margin-top:6px;
+            border:1px solid #cfd8e3 !important; border-radius:8px !important; background:#fbfcfe !important; }
+  #username:focus, #password:focus { outline:none; border-color:var(--cr-accent) !important; box-shadow:0 0 0 3px rgba(43,123,189,.18); background:#fff !important; }
+  #staySignedInLabel { font-weight:400 !important; font-size:13px !important; color:var(--cr-muted) !important; }
+  .buttonpanel { margin-top:18px !important; }
+  #signinbutton, button.fancy { width:100% !important; background:var(--cr-navy) !important; color:#fff !important; border:0 !important;
+            border-radius:8px !important; padding:12px 0 !important; font-size:15px !important; font-weight:600 !important; cursor:pointer; background-image:none !important; }
+  #signinbutton:hover { background:var(--cr-blue) !important; }
+  #errorpanel { width:360px; max-width:90vw; border-radius:8px !important; margin-bottom:14px !important; }
+  #login-html { width:100%; }
+  /* Left side: institution panel */
+  .cr-brand { position:fixed; left:0; top:0; bottom:0; width:46%; box-sizing:border-box; padding:8vh 6vw;
+              background:linear-gradient(155deg, var(--cr-navy) 0%, var(--cr-blue) 55%, #1d4e89 100%); color:#fff;
+              display:flex; flex-direction:column; justify-content:center; }
+  .cr-mark { width:54px; height:54px; border-radius:14px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25);
+             display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:700; margin-bottom:28px; }
+  .cr-inst { font-size:30px; line-height:1.2; font-weight:700; letter-spacing:-.01em; margin:0 0 10px; }
+  .cr-tag { font-size:17px; color:rgba(255,255,255,.82); margin:0 0 34px; }
+  .cr-list { list-style:none; padding:0; margin:0 0 36px; }
+  .cr-list li { font-size:15px; color:rgba(255,255,255,.9); padding:7px 0 7px 28px; position:relative; }
+  .cr-list li:before { content:"\2713"; position:absolute; left:0; top:7px; width:18px; height:18px; border-radius:50%;
+                       background:rgba(255,255,255,.16); font-size:11px; text-align:center; line-height:18px; }
+  .cr-help { font-size:13px; line-height:1.55; color:rgba(255,255,255,.78); border-top:1px solid rgba(255,255,255,.18); padding-top:20px; }
+  .cr-help b { color:#fff; }
+  .cr-credit { position:absolute; bottom:22px; left:6vw; font-size:11.5px; color:rgba(255,255,255,.55); }
+  .cr-mobile-note { display:none; }
+  /* Phones and small windows: one column */
+  @media (max-width: 860px) {
+    body { padding:0 0 24px 0; }
+    .cr-brand { position:absolute; top:0; left:0; right:0; bottom:auto; width:auto; height:auto; min-height:0; padding:24px 22px; display:block; }
+    .cr-list, .cr-help, .cr-credit { display:none; }
+    .cr-mark { width:40px; height:40px; font-size:20px; margin-bottom:12px; }
+    .cr-inst { font-size:21px; } .cr-tag { margin:0; font-size:14px; }
+    main { min-height:0; justify-content:flex-start; padding:176px 16px 8px !important; }
+    #border { width:100%; }
+    #login-html { padding:0 16px; box-sizing:border-box; }
+    .cr-mobile-note { display:block; text-align:center; font-size:12.5px; line-height:1.5; color:var(--cr-muted); margin:8px auto 0; max-width:360px; }
+  }
+</style>
+<div class="cr-brand">
+  <div class="cr-mark">R</div>
+  <h2 class="cr-inst">__INSTITUTION__</h2>
+  <p class="cr-tag">__TAGLINE__</p>
+  <ul class="cr-list">__FEATURES__</ul>
+  <div class="cr-help">
+    <b>Signing in:</b> use the username on your login slip, in lowercase (for example <b>__USERNAME_EXAMPLE__</b>).<br>
+    <b>Need help?</b> __HELP__
+  </div>
+  <div class="cr-credit">Classroom RStudio &middot; packaged by Robert Bakyayita</div>
 </div>
+<p class="cr-powered">Powered by RStudio Server &middot; Posit</p>
+<p class="cr-mobile-note">Need help? __HELP__<br>Classroom RStudio &middot; packaged by Robert Bakyayita</p>

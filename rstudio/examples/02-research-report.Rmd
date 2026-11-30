@@ -1,0 +1,84 @@
+---
+title: "Example Research Report: Bed Nets and Malaria"
+author: "Your Name"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include = FALSE}
+# Click "Knit" (top of this panel) and choose PDF, Word or HTML.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(tidyverse); library(gtsummary); library(kableExtra); library(flextable); library(lme4); library(survey); library(survival)
+# Tables that work in every output: Word uses flextable, PDF and HTML use kableExtra
+is_word <- knitr::pandoc_to("docx")
+show_table <- function(df, col_names, digits = 3) {
+  if (is_word) flextable(df %>% mutate(across(where(is.numeric), ~ round(.x, digits))) %>% setNames(col_names)) %>% autofit()
+  else kable(df, digits = digits, booktabs = TRUE, col.names = col_names) %>% kable_styling(latex_options = "hold_position")
+}
+survey_data <- read_csv("data/health_survey.csv", show_col_types = FALSE) %>%
+  mutate(bednet = factor(bednet, labels = c("No", "Yes")))
+```
+
+# Introduction
+
+This example shows a complete, reproducible analysis. The data are **synthetic** (generated for
+teaching), with `r nrow(survey_data)` participants from `r n_distinct(survey_data$district)` districts.
+
+# Participants
+
+```{r table1}
+survey_data %>%
+  select(age, sex, household_size, malaria, bednet) %>%
+  tbl_summary(by = bednet, label = list(household_size ~ "Household size")) %>%
+  add_p() %>%
+  modify_spanning_header(all_stat_cols() ~ "**Uses a bed net**") %>%
+  { if (is_word) as_flex_table(.) else as_kable_extra(., booktabs = TRUE) }
+```
+
+# Results
+
+## Mixed-effects model
+
+Malaria by bed net use, adjusted for age, with a random intercept for district:
+
+```{r model}
+m <- glmer(malaria ~ bednet + age + (1 | district), data = survey_data, family = binomial)
+broom.mixed::tidy(m, effects = "fixed", exponentiate = TRUE, conf.int = TRUE) %>%
+  select(term, estimate, conf.low, conf.high, p.value) %>%
+  show_table(c("Term", "Odds ratio", "95% CI low", "95% CI high", "p"))
+```
+
+## Survey-weighted prevalence
+
+```{r weighted}
+des <- svydesign(ids = ~1, weights = ~weight, data = survey_data)
+prev <- svymean(~malaria, des)
+```
+
+The survey-weighted malaria prevalence is **`r round(100 * coef(prev), 1)`%**.
+
+## Figure
+
+```{r figure, fig.height = 3.2}
+ggplot(survey_data, aes(age, fill = bednet)) +
+  geom_histogram(bins = 20, alpha = 0.8) +
+  labs(x = "Age (years)", y = "Participants", fill = "Bed net") +
+  theme_minimal()
+```
+
+## Time to recovery
+
+```{r survival}
+fit <- survfit(Surv(followup_days, recovered) ~ bednet, data = survey_data)
+summary(fit)$table[, c("records", "events", "median")] %>%
+  as.data.frame() %>% rownames_to_column("Group") %>%
+  show_table(c("Group", "Participants", "Recovered", "Median days"), digits = 1)
+```
+
+# Conclusion
+
+Replace this example with your own data and questions. Keep the structure: every number in the
+report is calculated from the data when you click **Knit**.

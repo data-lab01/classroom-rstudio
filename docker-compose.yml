@@ -7,11 +7,17 @@ services:
     restart: unless-stopped
     environment:
       INSTITUTION_NAME: "${INSTITUTION_NAME:?Set INSTITUTION_NAME in .env}"
+      # Sign-in page text (edit in .env)
+      LOGIN_TAGLINE: "${LOGIN_TAGLINE:-}"
+      LOGIN_FEATURES: "${LOGIN_FEATURES:-}"
+      LOGIN_HELP: "${LOGIN_HELP:-}"
+      LOGIN_USERNAME_EXAMPLE: "${LOGIN_USERNAME_EXAMPLE:-}"
       TZ: ${TIME_ZONE:-Africa/Kampala}
     volumes:
       - rstudio-home:/home                         # everyone's files
       - rstudio-accounts:/var/lib/classroom        # user accounts (survive restarts)
       - rstudio-course:/srv/course-materials       # shared course materials (lecturers edit)
+      - ./branding:/etc/classroom-branding:ro      # optional: your own sign-in page (branding/login.html)
     deploy:
       resources:
         limits:

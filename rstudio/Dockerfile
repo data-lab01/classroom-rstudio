@@ -35,7 +35,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 # ---- Classroom additions ----
 COPY LICENSE /opt/classroom/LICENSE
 COPY rserver.conf rsession.conf /etc/rstudio/
-COPY login.html.template /opt/classroom/login.html.template
+COPY login.html.template GUIDE-LECTURERS.md course-welcome.md /opt/classroom/
+# Example files and the student guide: every new account starts with ~/examples
+COPY examples/ /etc/skel/examples/
 COPY classroom-users get-kit /usr/local/bin/
 COPY 10_classroom /etc/cont-init.d/10_classroom
 COPY sync-service/run /etc/services.d/classroom-sync/run

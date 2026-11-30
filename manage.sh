@@ -26,6 +26,7 @@ Classroom RStudio -- manage.sh
   reset-password <username>         Give a user a new random password
   remove-user <username> [--delete-files]
   list-users                        Show all accounts
+  copy-examples <username|--all>    Give the example files and guides to existing accounts (never overwrites)
   logs [all]                        Show setup messages (or "all" logs, live)
   backup                            Back up accounts, everyone's files and course materials (keeps last $KEEP_BACKUPS)
   restore <folder>                  Restore a backup folder made by "backup"
@@ -133,6 +134,7 @@ case "${1:-help}" in
   remove-user)     [ -n "${2:-}" ] || { echo "Usage: ./manage.sh remove-user <username> [--delete-files]"; exit 1; }
                    docker exec rstudio classroom-users remove "$2" "${3:-}" ;;
   list-users)      docker exec rstudio classroom-users list | column -t -s, ;;
+  copy-examples)   docker exec rstudio classroom-users copy-examples "${2:-}" ;;
   logs)            if [ "${2:-}" = all ]; then $DC logs -f --tail 100; else docker logs rstudio 2>&1 | grep -E 'classroom-(setup|users)' || true; fi ;;
   backup)          cmd_backup ;;
   restore)         cmd_restore "${2:-}" ;;

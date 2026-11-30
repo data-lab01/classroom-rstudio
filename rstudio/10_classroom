@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/with-contenv bash
 # Classroom RStudio -- start-up (s6 cont-init). Packaged by Robert Bakyayita.
 # 1. Lock the image's default "rstudio" account (no default credentials).
 passwd -l rstudio >/dev/null 2>&1 || true
@@ -7,7 +7,18 @@ usermod -s /usr/sbin/nologin rstudio >/dev/null 2>&1 || true
 rm -f /etc/rstudio/disable_auth_rserver.conf
 # 3. Recreate classroom accounts from the database on the data volume.
 /usr/local/bin/classroom-users restore
-# 4. Branding on the sign-in page.
-NAME=$(printf '%s' "${INSTITUTION_NAME:-Classroom}" | sed 's/&/\&amp;/g;s/</\&lt;/g;s/>/\&gt;/g')
-sed "s|__INSTITUTION__|$NAME|g" /opt/classroom/login.html.template > /etc/rstudio/login.html
+# 4. Sign-in page text -- every line is a setting in .env (see README "Customising the sign-in page").
+esc() { printf '%s' "$1" | sed 's/&/\&amp;/g;s/</\&lt;/g;s/>/\&gt;/g;s/"/\&quot;/g;s/|/\&#124;/g'; }
+NAME=$(esc "${INSTITUTION_NAME:-Classroom}")
+TAGLINE=$(esc "${LOGIN_TAGLINE:-RStudio for teaching and research}")
+HELP=$(esc "${LOGIN_HELP:-Contact your lecturer or the IT office.}")
+EXAMPLE=$(esc "${LOGIN_USERNAME_EXAMPLE:-2024-b021-10123}")
+FEATURES=""
+IFS=';' read -ra ITEMS <<< "${LOGIN_FEATURES:-R 4.6 with statistics, health research, GIS and machine-learning packages;Reports to PDF, Word and HTML with R Markdown and Quarto;Your own private workspace, from any browser}"
+for item in "${ITEMS[@]}"; do item=$(echo "$item" | sed 's/^ *//;s/ *$//'); [ -n "$item" ] && FEATURES="$FEATURES<li>$(esc "$item")</li>"; done
+sed -e "s|__INSTITUTION__|$NAME|g" -e "s|__TAGLINE__|$TAGLINE|g" -e "s|__HELP__|$HELP|g" \
+    -e "s|__USERNAME_EXAMPLE__|$EXAMPLE|g" -e "s|__FEATURES__|$FEATURES|g" \
+    /opt/classroom/login.html.template > /etc/rstudio/login.html
+# An administrator-supplied page (branding/login.html in the install folder) replaces the generated one.
+[ -s /etc/classroom-branding/login.html ] && cp /etc/classroom-branding/login.html /etc/rstudio/login.html
 echo "[classroom-setup] Ready: $(wc -l < /var/lib/classroom/users.tsv | tr -d ' ') account(s); sign-in limited to classroom accounts."

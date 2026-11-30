@@ -8,6 +8,7 @@
 #  classroom-users reset-password <user>      -> new random password
 #  classroom-users remove <user> [--delete-files]
 #  classroom-users list
+#  classroom-users copy-examples <user|--all> (give the example files to existing accounts)
 #  classroom-users restore                    (used at start-up: recreate accounts from the database)
 #  classroom-users sync                       (save password changes made with `passwd`)
 #
@@ -28,6 +29,17 @@ ensure_groups() {
   getent group classroom >/dev/null || groupadd --system classroom
   getent group lecturers >/dev/null || groupadd --system lecturers
   mkdir -p "$COURSE"; chown root:lecturers "$COURSE"; chmod 2775 "$COURSE"
+  if [ -z "$(ls -A "$COURSE" 2>/dev/null)" ] && [ -f /opt/classroom/course-welcome.md ]; then
+    install -m 664 -o root -g lecturers /opt/classroom/course-welcome.md "$COURSE/README.md"
+  fi
+}
+
+give_examples() {  # user role -> copy examples into the home folder (never overwrites)
+  local user=$1 role=$2 dest="/home/$1/examples"
+  [ -e "$dest" ] && return 1          # already has examples: leave them alone
+  cp -r /etc/skel/examples "$dest"
+  [ "$role" = lecturer ] && cp /opt/classroom/GUIDE-LECTURERS.md "$dest/"
+  chown -R "$user:$user" "$dest"
 }
 
 create_account() {  # user uid role name hash home_exists
@@ -39,7 +51,10 @@ create_account() {  # user uid role name hash home_exists
   usermod -a -G classroom "$user"
   [ "$role" = lecturer ] && usermod -a -G lecturers "$user"
   echo "$user:$hash" | chpasswd -e
-  if [ ! -d "/home/$user" ]; then mkdir -p "/home/$user"; cp -rT /etc/skel "/home/$user"; fi
+  if [ ! -d "/home/$user" ]; then
+    mkdir -p "/home/$user"; cp -rT /etc/skel "/home/$user"
+    [ "$role" = lecturer ] && cp /opt/classroom/GUIDE-LECTURERS.md "/home/$user/examples/" 2>/dev/null
+  fi
   chown -R "$user:$user" "/home/$user" 2>/dev/null || true
   chmod 700 "/home/$user"
   [ -e "/home/$user/course-materials" ] || ln -s "$COURSE" "/home/$user/course-materials"
@@ -125,11 +140,24 @@ cmd_sync() {  # keep password changes made inside the container (e.g. with `pass
   [ "$changed" = 0 ] || err "saved $changed password change(s)."
 }
 
+cmd_copy_examples() {
+  local target=${1:-}; [ -n "$target" ] || { err "usage: copy-examples <user|--all>"; exit 1; }
+  local n=0 skipped=0 found=0
+  while IFS=$'\t' read -r user uid role name hash; do
+    [ -n "$user" ] || continue
+    if [ "$target" = --all ] || [ "$target" = "$user" ]; then
+      found=1; if give_examples "$user" "$role"; then n=$((n + 1)); else skipped=$((skipped + 1)); fi; fi
+  done < "$DB"
+  [ "$found" = 1 ] || { err "no such classroom user: $target"; exit 1; }
+  err "examples copied for $n account(s); $skipped already had an examples folder (left unchanged)."
+}
+
 case "${1:-}" in
   add) shift; cmd_add "$@" ;;
   reset-password) cmd_reset "${2:-}" ;;
   remove) cmd_remove "${2:-}" "${3:-}" ;;
   list) cmd_list ;;
+  copy-examples) cmd_copy_examples "${2:-}" ;;
   restore) cmd_restore ;;
   sync) cmd_sync ;;
   *) sed -n '2,16p' "$0"; exit 1 ;;

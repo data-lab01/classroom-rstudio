@@ -15,6 +15,7 @@ on your own server, with nothing to install on their computers.
   - *Machine learning:* tidymodels, randomForest, ranger, xgboost, glmnet, caret
   - *Interactive:* shiny, plotly, DT
 - **Bulk accounts from a student-ID list**, with random passwords and **printable login slips**
+- **Ready-to-run examples and guides** for students and lecturers in every new account
 - Every user's files are **private**, with a shared **course-materials** folder that lecturers can edit
 - **HTTPS** through Caddy, using a free Let's Encrypt certificate
 - Your institution's name on the sign-in page
@@ -64,22 +65,47 @@ Or, without the installer: `cp .env.example .env`, edit the 2 lines marked `<-- 
 `sudo docker compose up -d`.
 </details>
 
-## Adding students and lecturers
-Make a text file with one person per line. The name is optional:
-```
-2024-B021-10123, Sarah Nakato
-2024-B021-10124, Brian Ssempala
-```
-```bash
-sudo ./manage.sh add-users students.txt               # students
-sudo ./manage.sh add-users staff.txt --lecturer       # lecturers (can edit course materials)
-```
-This creates accounts with random passwords and saves:
-- `logins/<date>.csv`, the list of usernames and passwords
-- `logins/<date>.html`, **printable login slips** (open it in a browser and print)
+## How accounts are created
+RStudio's free edition has no self-signup page, so **administrators create accounts**:
 
-Usernames are the IDs in lowercase. Users can change their password in RStudio: **Tools → Terminal →
-New Terminal**, then type `passwd`.
+1. **The first lecturer** is created by the installer, which asks for a staff ID (or use `--lecturer staff001`).
+   The username and password are printed when installation finishes.
+2. **Everyone else is added in bulk.** Make a text file with one person per line (the name is optional):
+   ```
+   2024-B021-10123, Sarah Nakato
+   2024-B021-10124, Brian Ssempala
+   ```
+   ```bash
+   sudo ./manage.sh add-users students.txt               # students
+   sudo ./manage.sh add-users staff.txt --lecturer       # lecturers (can edit course materials)
+   ```
+   - **Username** = the ID in **lowercase** (`2024-b021-10123`). Users must type it exactly like that.
+   - **Password** = random, 10 characters, with look-alike characters (0/O, 1/l) left out
+   - Saved to `logins/<date>.csv` (the list) and `logins/<date>.html` (**printable login slips**, one per person)
+   - Invalid or duplicate IDs are skipped, and the reason is written in the CSV.
+3. **Users change their own password:** **Tools → Terminal → New Terminal**, then type `passwd`.
+4. **Administrators** can run `./manage.sh reset-password <user>`, `remove-user <user>` and `list-users`.
+
+Accounts are kept in a protected database on a data volume, so they survive restarts, upgrades and restores.
+Only accounts created this way can sign in.
+
+## Guides and examples
+Every new account starts with an **`examples`** folder containing:
+
+| File | For | What it shows |
+|---|---|---|
+| `START-HERE.md` | Everyone | Student guide: signing in, changing your password, the RStudio panels, uploading data, reports |
+| `01-first-steps.R` | Students | Load data, summarise it, chart it, run a chi-square test |
+| `02-research-report.Rmd` | Students | A complete reproducible report, **Knit to PDF, Word or HTML**: Table 1 with p-values, a mixed model, a survey-weighted estimate, survival analysis, a figure |
+| `03-map-example.R` | Students | Maps with `sf` and `tmap` |
+| `data/health_survey.csv` | Students | A **synthetic** dataset (400 participants, made up for teaching) |
+| `GUIDE-LECTURERS.md` | Lecturers only | Sharing course materials, a suggested practical-session workflow, accounts |
+
+The same guides are in this repository: [docs/STUDENT-GUIDE.md](docs/STUDENT-GUIDE.md) and
+[docs/LECTURER-GUIDE.md](docs/LECTURER-GUIDE.md). Share them with your users.
+
+To give the examples to accounts created before an upgrade:
+`sudo ./manage.sh copy-examples --all`. This never overwrites anyone's files.
 
 ## Administration: `manage.sh`
 Run these from `/opt/classroom-rstudio`:
@@ -91,6 +117,7 @@ Run these from `/opt/classroom-rstudio`:
 | `sudo ./manage.sh reset-password <username>` | Give a user a new random password |
 | `sudo ./manage.sh remove-user <username> [--delete-files]` | Remove an account (files are kept unless you add `--delete-files`) |
 | `sudo ./manage.sh list-users` | Show all accounts |
+| `sudo ./manage.sh copy-examples <user\|--all>` | Give the example files and guides to existing accounts |
 | `sudo ./manage.sh backup` | Back up accounts, everyone's files and course materials, keeping the last 7 |
 | `sudo ./manage.sh restore backups/<date>` | Restore a backup |
 | `sudo ./manage.sh update` | Download newer images and restart |
@@ -101,6 +128,28 @@ Run these from `/opt/classroom-rstudio`:
 ```
 0 2 * * * cd /opt/classroom-rstudio && ./manage.sh backup >> backups/backup.log 2>&1
 ```
+
+## Customising the sign-in page
+All the text on the sign-in page comes from `/opt/classroom-rstudio/.env`, so you don't need to edit any HTML:
+
+| Setting in `.env` | What it changes | Example |
+|---|---|---|
+| `INSTITUTION_NAME` | The large title (also used on the login slips) | `Uganda Martyrs University, Nkozi` |
+| `LOGIN_TAGLINE` | The line under the title | `RStudio for teaching and research` |
+| `LOGIN_FEATURES` | The bullet points, **separated by semicolons `;`** | `R 4.6 with research packages;Reports to PDF and Word;Your private workspace` |
+| `LOGIN_HELP` | Who to contact for help | `Contact the ICT Help Desk, Nkozi campus, ext. 123.` |
+| `LOGIN_USERNAME_EXAMPLE` | The sample username shown to students | `2024-b021-10123` |
+
+**To change them:**
+```bash
+sudo nano /opt/classroom-rstudio/.env      # edit the lines above and save
+cd /opt/classroom-rstudio && sudo ./manage.sh start
+```
+Reload the sign-in page in your browser to see the change. Settings you leave empty fall back to the defaults.
+
+**Full control (optional):** put your own HTML page, with CSS in a `<style>` block, at
+`/opt/classroom-rstudio/branding/login.html`, then run `sudo ./manage.sh start`. It replaces the built-in design.
+Delete the file to go back to the built-in design.
 
 ## Course materials
 Every user has a `course-materials` folder in their home directory. **Lecturers** can add and edit
