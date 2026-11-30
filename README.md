@@ -135,7 +135,7 @@ line of `docker-compose.yml`, and run `./manage.sh update`. Accounts and files a
 ./sync-kit.sh        # copies the kit into rstudio/kit/ so that get-kit works
 docker buildx build --platform linux/amd64,linux/arm64 -t <you>/classroom-rstudio:1.0.0 --push rstudio
 ```
-To customise the packages, edit `rstudio/r-packages.txt` and `rstudio/texlive-packages.txt`.
+To customise the packages, edit `rstudio/r-packages.txt` (R) and `rstudio/tex-packages.txt` (TeX, Ubuntu package names).
 
 ---
 

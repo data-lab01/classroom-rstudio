@@ -8,16 +8,16 @@ LABEL org.opencontainers.image.title="Classroom RStudio" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.source="https://github.com/data-lab01/classroom-rstudio"
 
-# ---- TeX for PDF reports (R Markdown / Quarto); users cannot install TeX packages themselves ----
-COPY texlive-packages.txt /opt/classroom/texlive-packages.txt
-RUN set -e; /rocker_scripts/install_texlive.sh; \
-    export PATH=/usr/local/texlive/bin/linux:$PATH; \
-    ok=0; for i in 1 2 3 4; do if tlmgr install $(grep -vE '^\s*(#|$)' /opt/classroom/texlive-packages.txt); then ok=1; break; fi; echo "retrying tlmgr ($i)"; sleep 30; done; \
-    [ "$ok" = 1 ] || { echo "ERROR: TeX installation failed"; exit 1; }; \
-    for f in booktabs.sty longtable.sty multirow.sty threeparttable.sty xcolor.sty fontspec.sty; do kpsewhich $f >/dev/null || { echo "ERROR: $f missing"; exit 1; }; done; \
-    rm -rf /tmp/*
-ENV PATH=/usr/local/texlive/bin/linux:$PATH
-RUN echo "PATH=${PATH}" >> /usr/local/lib/R/etc/Renviron.site
+# ---- TeX for PDF reports (R Markdown / Quarto), from Ubuntu's packages ----
+COPY tex-packages.txt /opt/classroom/tex-packages.txt
+RUN set -e; apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      $(grep -vE '^\s*(#|$)' /opt/classroom/tex-packages.txt); \
+    for f in booktabs.sty longtable.sty multirow.sty threeparttable.sty threeparttablex.sty makecell.sty \
+             colortbl.sty pdflscape.sty wrapfig.sty float.sty ulem.sty xltabular.sty xcolor.sty \
+             fontspec.sty unicode-math.sty siunitx.sty biblatex.sty pgfplots.sty; do \
+      kpsewhich $f >/dev/null || { echo "ERROR: $f missing"; exit 1; }; done; \
+    rm -rf /var/lib/apt/lists/* /tmp/*
 
 # ---- Research R packages (binary packages from Posit Package Manager where available) ----
 COPY r-packages.txt /opt/classroom/r-packages.txt

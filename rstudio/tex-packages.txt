@@ -1,0 +1,17 @@
+# TeX for PDF output from R Markdown / Quarto, installed from Ubuntu's packages
+# (reproducible, and students cannot install TeX packages themselves).
+# One Ubuntu package per line. Edit and rebuild to customise.
+texlive-latex-base
+texlive-latex-recommended
+texlive-latex-extra
+texlive-fonts-recommended
+texlive-xetex
+texlive-luatex
+texlive-science
+texlive-bibtex-extra
+texlive-pictures
+texlive-plain-generic
+biber
+lmodern
+fonts-lmodern
+cm-super-minimal

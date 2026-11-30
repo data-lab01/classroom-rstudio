@@ -1,6 +1,0 @@
-# TeX packages for PDF output from R Markdown / Quarto (students cannot install these themselves)
-collection-latexrecommended
-collection-latexextra
-collection-fontsrecommended
-collection-xetex
-collection-luatex
